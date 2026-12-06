@@ -53,12 +53,13 @@ async function fetchOneMod(id, dir) {
         return;
     }
 
-    let output = null;
+    let output = "";
     try {
-        output = $`git ls-remote --symref ${matches[1]}/${matches[2]}/${matches[3]}.git HEAD`;
+        output = await $`git ls-remote --symref ${matches[1]}/${matches[2]}/${matches[3]}.git HEAD`.text();
     } catch(err) {
         console.warn("Error when fetching remote, skipping:")
-        console.warn(err);
+        // @ts-ignore
+        console.warn(err.stderr.toString());
         return;
     }
 
@@ -68,7 +69,7 @@ async function fetchOneMod(id, dir) {
     4d2f53b639a49bd37ded306d87c17d2589a31c8b        HEAD
     */
 
-    let ref = (await output.text()).split("\n").find(line => line.startsWith("ref: "));
+    let ref = output.split("\n").find(line => line.startsWith("ref: "));
     if (!ref) {
         console.warn("Invalid Git output, skipping:");
         console.warn(output);
