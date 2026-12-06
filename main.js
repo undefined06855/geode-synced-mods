@@ -152,6 +152,7 @@ async function fetchAllMods() {
     let dir = await fs.mkdtemp(`${os.tmpdir()}/mods`);
     await fs.mkdir(`${dir}/mods`);
     await fs.mkdir(`${dir}/data`);
+    await fs.mkdir(`${dir}/temp`);
     console.log(`Using directory "${dir}"`);
 
     let args = [];
@@ -184,6 +185,7 @@ async function fetchAllMods() {
 
     if (await fs.exists("mods")) fs.rm("mods", { recursive: true });
     fs.rename(dir, "mods");
+    fs.rm("mods/temp", { recursive: true });
 }
 
 // !!
