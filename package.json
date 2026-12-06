@@ -13,8 +13,8 @@
     },
     "type": "module",
     "dependencies": {
-        "@egoist/extract-zip": "^2.0.1",
         "@types/unzipper": "^0.10.11",
-        "p-map": "^7.1.2"
+        "p-map": "^7.1.2",
+        "unzipper": "^0.12.5"
     }
 }

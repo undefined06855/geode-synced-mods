@@ -1,6 +1,6 @@
 import { $ } from "bun";
 import * as fs from "fs/promises";
-import extract from "@egoist/extract-zip";
+import * as unzipper from "unzipper";
 import * as os from "os";
 import pmap from "p-map";
 
@@ -87,7 +87,8 @@ async function fetchOneMod(id, dir) {
     zip.write(await zipRes.arrayBuffer());
 
     // @ts-ignore
-    await extract(zip.name, { dir: `${dir}/temp/${id}` });
+    let directory = await unzipper.Open.file(zip.name);
+    await directory.extract({ path: `${dir}/temp/${id}` });
     await zip.unlink();
 
     // now we need to move everything one directory up
