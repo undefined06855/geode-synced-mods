@@ -101,6 +101,7 @@ async function fetchOneMod(id, dir) {
     }
 
     await fs.rename(`${dir}/temp/${id}/${dirs[0]}`, `${dir}/mods/${id}`);
+    await fs.rm(`${dir}/temp/${id}`, { recursive: true });
 
     let ext = Bun.file(`${dir}/data/${id}.ext.json`);
     let extData = {
