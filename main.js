@@ -1,0 +1,175 @@
+import { $ } from "bun";
+import * as fs from "fs/promises";
+import extract from "@egoist/extract-zip";
+import * as os from "os";
+import pmap from "p-map";
+
+/**
+ * @param {string} url
+ */
+function fetchGeode(url) {
+    return fetch(url, {
+        headers: { Authorization: `Bearer ${process.env["GEODE_API_KEY"]}` },
+    });
+}
+
+/**
+ * @param {string} id
+ * @param {string} dir
+ */
+async function fetchOneMod(id, dir) {
+    console.log(`Fetching ${id}...`);
+    console.time(id);
+    let res = await fetchGeode(`https://api.geode-sdk.org/v1/mods/${id}/versions/latest`);
+
+    /** @type {any} */
+    let json = await res.json();
+    if (json.error != "") {
+        console.warn(`Error when fetching ${id}:`);
+        console.warn(json.error);
+        return;
+    }
+
+    json = json.payload;
+
+    let dataFile = Bun.file(`${dir}/data/${id}.json`);
+    dataFile.write(JSON.stringify(json, null, 4));
+
+    // `${matches[1]}/${matches[2]}/${matches[3]}`
+    let regex = /^(https?:\/\/[^\/]+)\/([^\/]+)\/([^\/]+)/;
+    let matches = regex.exec(json.direct_download_link);
+    if (!matches) {
+        console.warn(`Failed to match a valid download link for ${id}, skipping...`);
+        return;
+    }
+
+    if (!matches[1] || !matches[2] || !matches[3]) {
+        console.warn(`Download link is invalid: ${json.direct_download_link}, skipping...`);
+        return;
+    }
+
+    if (!(await fetch(`${matches[1]}/${matches[2]}/${matches[3]}.git`)).ok) {
+        console.warn(`URL for Git repo is invalid: ${matches[1]}/${matches[2]}/${matches[3]}.git, skipping...`);
+        return;
+    }
+
+    let output = $`git ls-remote --symref ${matches[1]}/${matches[2]}/${matches[3]}.git HEAD`;
+
+    /*
+    $ git ls-remote --symref https://github.com/undefined06855/Icon-Ninja.git HEAD
+    ref: refs/heads/main    HEAD
+    4d2f53b639a49bd37ded306d87c17d2589a31c8b        HEAD
+    */
+
+    let ref = (await output.text()).split("\n").find(line => line.startsWith("ref: "));
+    if (!ref) {
+        console.warn("Invalid Git output, skipping:");
+        console.warn(output);
+        return;
+    }
+
+    let split = ref.split(/\s/);
+    if (!split[1]) {
+        console.warn("Invalid Git output, skipping:");
+        console.warn(split);
+        return;
+    }
+
+    // https://github.com/undefined06855/Icon-Ninja/archive/refs/heads/main.zip
+    let zipRes = await fetch(`${matches[1]}/${matches[2]}/${matches[3]}/archive/${split[1]}.zip`);
+    if (!zipRes.ok) {
+        console.warn(`Result from repo ZIP was not okay, skipping... (${zipRes.status} ${zipRes.statusText})`);
+        console.warn(`(after fetching ${matches[1]}/${matches[2]}/${matches[3]}/archive/${split[1]}.zip)`);
+        return;
+    }
+
+    let zip = Bun.file(`${dir}/${id}-source.zip`);
+    zip.write(await zipRes.arrayBuffer());
+
+    // @ts-ignore
+    await extract(zip.name, { dir: `${dir}/temp/${id}` });
+    await zip.unlink();
+
+    // now we need to move everything one directory up
+    // from `${dir}/temp/${id}/???` to `${dir}/mods/${id}`
+
+    let dirs = await fs.readdir(`${dir}/temp/${id}`);
+    if (dirs.length != 1) {
+        console.warn("Unknown amount of top-level folders in zip, skipping...");
+        console.warn(dirs);
+        return;
+    }
+
+    await fs.rename(`${dir}/temp/${id}/${dirs[0]}`, `${dir}/mods/${id}`);
+
+    let ext = Bun.file(`${dir}/data/${id}.ext.json`);
+    let extData = {
+        downloaded_from: zipRes.url,
+        main_ref: split[1],
+        remote: output,
+        repo_site: matches[1],
+        username: matches[2],
+        repo: matches[3],
+    };
+
+    await ext.write(JSON.stringify(extData, null, 4));
+
+    console.timeEnd(id);
+}
+
+async function fetchAllMods() {
+    console.log("Fetching all mods...");
+
+    if (await fs.exists("temp")) await fs.rm("temp", { recursive: true });
+    let dir = await fs.mkdtemp(`${os.tmpdir()}/mods`);
+    await fs.mkdir(`${dir}/mods`);
+    await fs.mkdir(`${dir}/data`);
+    console.log(`Using directory "${dir}"`);
+
+    let args = [];
+
+    let total = Infinity;
+    let fetched = 0;
+    for (let page = 1; fetched < total; page++) {
+        let res = await fetchGeode(`https://api.geode-sdk.org/v1/mods?page=${page}&per_page=100`);
+
+        /** @type {any} */
+        let json = await res.json();
+        if (json.error != "") {
+            console.warn("Error when fetching mods:");
+            console.warn(json["error"]);
+            return;
+        }
+
+        total = json.payload.count;
+        fetched += json.payload.data.length;
+
+        for (let mod of json.payload.data) {
+            args.push([mod.id, dir]);
+        }
+    }
+
+    // @ts-ignore
+    await pmap(args, async args => fetchOneMod(...args), {
+        concurrency: 5,
+    });
+
+    if (await fs.exists("mods")) fs.rm("mods", { recursive: true });
+    fs.rename(dir, "mods");
+}
+
+// !!
+process.on("unhandledRejection", console.error);
+process.on("uncaughtException", console.error);
+
+let type = Bun.argv[2];
+
+if (!type || type == "cron") {
+    let schedule = process.env["MOD_SYNC_CRON"] ?? "0 0 * * *";
+    Bun.cron(schedule, fetchAllMods);
+    console.log(`Cron job scheduled on ${schedule}!`);
+}
+
+if (type == "now") {
+    fetchAllMods();
+}
