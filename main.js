@@ -14,6 +14,31 @@ function fetchGeode(url) {
 }
 
 /**
+ * @param {any} json
+ * @returns {Promise<[unknown, string, string, string] | undefined>}
+ */
+async function findMatchesFor(json) {
+    let regex = /^(https?:\/\/[^\/]+)\/([^\/]+)\/([^\/]+)/;
+    let matches = regex.exec(json.direct_download_link);
+    if (matches) {
+        // @ts-ignore
+        return matches;
+    }
+
+    let res = await fetchGeode(`https://api.geode-sdk.org/v1/mods/${json.id}`);
+    /** @type {any} */
+    let furtherJson = await res.json();
+    if (furtherJson.error != "") {
+        console.warn(`Error when fetching further JSON for mod ${json.id}: ${furtherJson.error}`);
+        return;
+    }
+
+    matches = regex.exec(json.repository ?? json.links.source);
+    // @ts-ignore
+    return matches;
+}
+
+/**
  * @param {string} id
  * @param {string} dir
  */
@@ -35,16 +60,9 @@ async function fetchOneMod(id, dir) {
     let dataFile = Bun.file(`${dir}/data/${id}.json`);
     dataFile.write(JSON.stringify(json, null, 4));
 
-    // `${matches[1]}/${matches[2]}/${matches[3]}`
-    let regex = /^(https?:\/\/[^\/]+)\/([^\/]+)\/([^\/]+)/;
-    let matches = regex.exec(json.direct_download_link);
+    let matches = await findMatchesFor(json);
     if (!matches) {
         console.warn(`Failed to match a valid download link for ${id}, skipping...`);
-        return;
-    }
-
-    if (!matches[1] || !matches[2] || !matches[3]) {
-        console.warn(`Download link is invalid: ${json.direct_download_link}, skipping...`);
         return;
     }
 
