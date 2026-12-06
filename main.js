@@ -84,7 +84,7 @@ async function fetchOneMod(id, dir) {
     }
 
     let zip = Bun.file(`${dir}/${id}-source.zip`);
-    zip.write(await zipRes.arrayBuffer());
+    await zip.write(await zipRes.arrayBuffer());
 
     // @ts-ignore
     let directory = await unzipper.Open.file(zip.name);
@@ -153,7 +153,7 @@ async function fetchAllMods() {
 
     // @ts-ignore
     await pmap(args, async args => fetchOneMod(...args), {
-        concurrency: 5,
+        concurrency: Number(process.env["MOD_SYNC_CONCURRENCY"] ?? 5),
     });
 
     if (await fs.exists("mods")) fs.rm("mods", { recursive: true });

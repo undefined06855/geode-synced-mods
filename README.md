@@ -6,6 +6,7 @@ the following environment variables set:
 ```env
 GEODE_API_KEY=      # The login token of a Geode Index Staff (for direct download links for repos)
 MOD_SYNC_CRON=0 0 * * *     # How often this will run.
+MOD_SYNC_CONCURRENCY=5      # How many mods are downloaded at once
 ```
 
 ## Setup
