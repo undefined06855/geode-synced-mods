@@ -53,7 +53,14 @@ async function fetchOneMod(id, dir) {
         return;
     }
 
-    let output = $`git ls-remote --symref ${matches[1]}/${matches[2]}/${matches[3]}.git HEAD`;
+    let output = null;
+    try {
+        output = $`git ls-remote --symref ${matches[1]}/${matches[2]}/${matches[3]}.git HEAD`;
+    } catch(err) {
+        console.warn("Error when fetching remote, skipping:")
+        console.warn(err);
+        return;
+    }
 
     /*
     $ git ls-remote --symref https://github.com/undefined06855/Icon-Ninja.git HEAD
