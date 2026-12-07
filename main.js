@@ -145,6 +145,23 @@ async function fetchOneMod(id, dir) {
     console.timeEnd(id);
 }
 
+/**
+ * @param {string} dir
+ */
+async function deleteBlacklisted(dir) {
+    if (await fs.exists(dir)) {
+        await fs.rm(dir, { recursive: true });
+    }
+
+    await fs.mkdir(dir, { recursive: true });
+    let notice = Bun.file(`${dir}/README.md`);
+    await notice.write(`
+The blacklisted directory:
+    - ${dir}
+was removed here!
+    `);
+}
+
 async function fetchAllMods() {
     console.log("Fetching all mods...");
 
@@ -186,6 +203,10 @@ async function fetchAllMods() {
     if (await fs.exists("mods")) await fs.rm("mods", { recursive: true });
     await fs.rename(dir, "mods");
     await fs.rm("mods/temp", { recursive: true });
+
+    // manual blacklist
+    deleteBlacklisted("mods/mods/viper.middleclickscroll/MacCursors/Inkscape");
+    deleteBlacklisted("mods/mods/rainixgd.geome3dash/library/incl/");
 }
 
 // !!
