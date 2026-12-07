@@ -183,9 +183,9 @@ async function fetchAllMods() {
         concurrency: Number(process.env["MOD_SYNC_CONCURRENCY"] ?? 5),
     });
 
-    if (await fs.exists("mods")) fs.rm("mods", { recursive: true });
-    fs.rename(dir, "mods");
-    fs.rm("mods/temp", { recursive: true });
+    if (await fs.exists("mods")) await fs.rm("mods", { recursive: true });
+    await fs.rename(dir, "mods");
+    await fs.rm("mods/temp", { recursive: true });
 }
 
 // !!
